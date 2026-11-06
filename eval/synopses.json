@@ -1,0 +1,50 @@
+[
+  {
+    "id": "s01",
+    "language": "hinglish",
+    "genre": "family drama",
+    "synopsis": "On the morning of her wedding anniversary, Naina finds a second set of house keys labeled with her husband's name and another woman's. When she follows the keys, she discovers the woman is living in the locked upstairs flat."
+  },
+  {
+    "id": "s02",
+    "language": "hindi",
+    "genre": "thriller",
+    "synopsis": "A night-shift nurse receives a voicemail from a patient who died twelve years ago. The message names three people: the nurse's father, the hospital director, and a child whose birth certificate was altered the same night. Each episode follows one night from a different year, revealing that the nurse has been treating the child under a false identity."
+  },
+  {
+    "id": "s03",
+    "language": "english",
+    "genre": "romance",
+    "synopsis": "Two rival neighborhood photographers are hired to cover the same monsoon wedding and keep sabotaging each other's shots. When their cameras are accidentally swapped, they discover each has been quietly documenting the other's kindness for months."
+  },
+  {
+    "id": "s04",
+    "language": "hinglish",
+    "genre": "revenge",
+    "synopsis": "After a small-town singer is blamed for a concert fire, she returns four years later as the new manager of the venue that ruined her career. Her former bandmates each remember the final night differently, and one of them has been sending her anonymous recordings that change who she believes set the fire."
+  },
+  {
+    "id": "s05",
+    "language": "hindi",
+    "genre": "comedy",
+    "synopsis": "A careful municipal clerk accidentally registers the same apartment to three families, each of whom arrives on moving day with a different official document. To avoid admitting the mistake, he must keep all three households happy while his own family comes to inspect the flat."
+  },
+  {
+    "id": "s06",
+    "language": "hindi",
+    "genre": "mythology-flavored drama",
+    "synopsis": "A young archivist in a riverside town finds an unfinished folk play describing a flood that has not happened yet. Its four masked guardians resemble the archivist, her estranged brother, a boatwoman, and the town priest; each new page appears after one of them makes a choice that echoes an ancient legend."
+  },
+  {
+    "id": "s07",
+    "language": "hinglish",
+    "genre": "family drama",
+    "synopsis": "Three siblings reunite to sell their late mother's cinema, but a different film reel appears in the projector every night. Their mother left notes dated across twenty years, and the siblings disagree about which of them was with her during the final week. The reels reveal that each sibling has been hiding a different promise made to her."
+  },
+  {
+    "id": "s08",
+    "language": "english",
+    "genre": "romantic comedy",
+    "synopsis": "A meticulous wedding planner and a disorganized food-truck owner are forced to share a tiny kitchen when a storm traps the wedding party indoors. Their improvised menu saves the reception, but each thinks the other is secretly trying to take credit for it."
+  }
+]
