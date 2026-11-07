@@ -1,0 +1,26 @@
+{
+  "title": "Mritak Ki Awaaj",
+  "premise": "Night-shift nurse Maya hears the voice of Raghav, a patient declared dead hours earlier, accusing her of hiding the truth about his death.",
+  "tone": "Supernatural hospital thriller with escalating suspense.",
+  "characters": [
+    {
+      "name": "Maya",
+      "role": "Night-shift nurse and protagonist",
+      "voice": "Speaks in Hinglish, uses short hesitant phrases when frightened, and becomes direct when questioning others.",
+      "goal": "Discover the truth behind Raghav's death and protect patients; the voice accuses her of concealing something."
+    },
+    {
+      "name": "Raghav",
+      "role": "Deceased patient whose voice reaches Maya through the hospital",
+      "voice": "Uses slow, heavy Hindi phrasing and addresses Maya by name in an accusatory tone.",
+      "goal": "Reveal the truth about his death and obtain justice."
+    },
+    {
+      "name": "Dr. Sharma",
+      "role": "Doctor who declared Raghav dead",
+      "voice": "Uses clipped, formal medical language and speaks with authority.",
+      "goal": "Maintain control over the hospital and avoid scrutiny of Raghav's death."
+    }
+  ],
+  "season_arc": "Maya investigates how Raghav died; evidence suggests someone altered the hospital's records; she discovers why the voice chose her and what she may have concealed."
+}

@@ -1,3 +1,5 @@
+from typing import Literal
+
 import pydantic
 
 
@@ -25,3 +27,32 @@ class EpisodeBeats(pydantic.BaseModel):
 class Script(pydantic.BaseModel):
     title: str
     text: str
+
+
+class Scored(pydantic.BaseModel):
+    score: int = pydantic.Field(ge=1, le=5)
+    quote: str
+
+
+class HookCritique(pydantic.BaseModel):
+    hook_first_10s: Scored
+    cliffhanger: Scored
+    pacing: Scored
+    dialogue_naturalness: Scored
+    emotional_beat: Scored
+    fixes: list[str]
+
+
+class ContinuityIssue(pydantic.BaseModel):
+    severity: Literal["minor", "major"]
+    evidence: str
+    conflicts_with: str
+
+
+class ContinuityReport(pydantic.BaseModel):
+    issues: list[ContinuityIssue]
+
+
+class EpisodeSummary(pydantic.BaseModel):
+    summary: str
+    facts: list[str]
