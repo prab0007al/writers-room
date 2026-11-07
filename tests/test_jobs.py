@@ -1,8 +1,10 @@
 import json
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from app import jobs, llm, store
+from app import jobs, llm, notifications, store
+from app.review_links import verify
 
 
 @pytest.fixture
@@ -17,6 +19,7 @@ def mongo(monkeypatch):
 
 
 def test_generate_uses_approved_memory_and_saves_review_result(mongo, monkeypatch):
+    monkeypatch.setattr(jobs, "notify_review", lambda *_args: None)
     series = store.create_series("A test synopsis for a serialized drama.", "english")
     first = store.create_episode(series["id"], 1)
     store.update_episode(
@@ -69,6 +72,7 @@ def test_generate_uses_approved_memory_and_saves_review_result(mongo, monkeypatc
 
 
 def test_generate_records_pipeline_failure(mongo, monkeypatch):
+    monkeypatch.setattr(jobs, "notify_review", lambda *_args: None)
     series = store.create_series("A test synopsis for a serialized drama.", "english")
     store.save_bible(series["id"], {"title": "Test series"})
     episode = store.create_episode(series["id"], 1)
@@ -111,3 +115,67 @@ def test_llm_mongodb_log_failure_does_not_break_jsonl(mongo, monkeypatch, tmp_pa
         "run_id": "episode-1"
     }
     assert "MongoDB logging failed (RuntimeError)" in capsys.readouterr().err
+
+
+def test_slack_notification_contains_signed_review_links(monkeypatch):
+    monkeypatch.setenv("SLACK_WEBHOOK_URL", "https://hooks.slack.invalid/test")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://writers-room.example")
+    monkeypatch.setenv("REVIEW_LINK_SECRET", "test-review-secret-with-32-characters")
+    captured = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return b"ok"
+
+    def fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["payload"] = json.loads(request.data)
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr(notifications, "urlopen", fake_urlopen)
+    notifications.notify_review(
+        {"bible": {"title": "Test series"}},
+        {"id": "series-1-1", "number": 1, "attempt": 1},
+        {
+            "final_round": 0,
+            "final_script": "Final script text",
+            "rounds": [
+                {
+                    "round": 0,
+                    "hook": {
+                        "hook_first_10s": {"score": 4},
+                        "cliffhanger": {"score": 5},
+                    },
+                }
+            ],
+        },
+    )
+
+    message = captured["payload"]["text"]
+    assert "Test series" in message
+    assert "Final script text" in message
+    assert "Approve" in message and "Reject with a note" in message
+    assert captured["timeout"] == 10
+    urls = [
+        part.split("|", maxsplit=1)[0][1:]
+        for part in message.split()
+        if part.startswith("<https://writers-room.example/review/")
+    ]
+    assert len(urls) == 2
+    for url in urls:
+        parsed = urlsplit(url)
+        query = parse_qs(parsed.query)
+        action = query["action"][0]
+        verify(
+            "series-1-1",
+            action,
+            int(query["expires"][0]),
+            query["signature"][0],
+        )

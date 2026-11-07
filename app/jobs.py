@@ -3,6 +3,7 @@ import threading
 
 from . import store
 from .agents import showrunner_bible
+from .notifications import notify_review
 from .pipeline import run_episode
 
 _LOCK = threading.Lock()
@@ -55,6 +56,7 @@ def generate(series_id: str, episode_id: str) -> None:
                 error=None,
                 **result,
             )
+            notify_review(series, {**episode, "id": episode_id}, result)
         except Exception as error:
             _LOGGER.exception("Episode generation failed for %s", episode_id)
             try:

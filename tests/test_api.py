@@ -1,8 +1,11 @@
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app import store
 from app import main
+from app.review_links import signature as sign_review
 
 ADMIN_HEADERS = {"X-Admin-Key": "test-key"}
 SYNOPSIS = "A bride discovers her husband's first wife is still alive."
@@ -12,6 +15,8 @@ SYNOPSIS = "A bride discovers her husband's first wife is still alive."
 def client(monkeypatch):
     monkeypatch.setenv("MONGODB_URI", "mongomock")
     monkeypatch.setenv("MONGODB_DB", "writers_room_api_test")
+    monkeypatch.setenv("REVIEW_LINK_SECRET", "test-review-secret-with-32-characters")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "http://localhost:8000")
     store.db.cache_clear()
     store.reset_for_tests()
     monkeypatch.setattr(main, "ADMIN_KEY", "test-key")
@@ -208,3 +213,88 @@ def test_restart_marks_queued_and_running_jobs_failed(client):
         assert episode["status"] == "failed"
         assert episode["stage"] == "failed"
         assert "Server restarted" in episode["error"]
+
+
+def test_signed_review_get_is_confirmation_only_and_approve_is_single_use(client):
+    ids = create_series(client)
+    episode_id = ids["episode_id"]
+    expires = int(time.time()) + 600
+    signature = sign_review(episode_id, "approve", expires)
+    query = {"action": "approve", "expires": expires, "signature": signature}
+
+    page = client.get(f"/review/{episode_id}", params=query)
+    assert page.status_code == 200
+    assert "Confirm approval" in page.text
+    assert client.get(f"/api/episodes/{episode_id}").json()["status"] == "review"
+
+    action = client.post(
+        f"/api/review/{episode_id}/approve",
+        params={"expires": expires, "signature": signature},
+        json={},
+    )
+    assert action.status_code == 200
+    assert action.json() == {"status": "approved"}
+    repeated = client.post(
+        f"/api/review/{episode_id}/approve",
+        params={"expires": expires, "signature": signature},
+        json={},
+    )
+    assert repeated.status_code == 409
+
+
+def test_signed_reject_requires_note_and_creates_new_attempt(client):
+    ids = create_series(client)
+    episode_id = ids["episode_id"]
+    expires = int(time.time()) + 600
+    signature = sign_review(episode_id, "reject", expires)
+    page = client.get(
+        f"/review/{episode_id}",
+        params={
+            "action": "reject",
+            "expires": expires,
+            "signature": signature,
+        },
+    )
+    assert page.status_code == 200
+    assert "Why are you rejecting" in page.text
+
+    response = client.post(
+        f"/api/review/{episode_id}/reject",
+        params={"expires": expires, "signature": signature},
+        json={"note": "Keep the first wife alive."},
+    )
+    assert response.status_code == 202
+    old_episode = client.get(f"/api/episodes/{episode_id}").json()
+    assert old_episode["status"] == "rejected"
+    new_episode = client.get(
+        f"/api/episodes/{response.json()['episode_id']}"
+    ).json()
+    assert new_episode["attempt"] == 2
+    assert new_episode["note"] == "Keep the first wife alive."
+
+
+def test_signed_review_links_reject_expired_and_tampered_signatures(client):
+    ids = create_series(client)
+    episode_id = ids["episode_id"]
+    expired = int(time.time()) - 1
+    expired_signature = sign_review(episode_id, "approve", expired)
+    expired_response = client.get(
+        f"/review/{episode_id}",
+        params={
+            "action": "approve",
+            "expires": expired,
+            "signature": expired_signature,
+        },
+    )
+    assert expired_response.status_code == 410
+
+    valid_expiry = int(time.time()) + 600
+    tampered_response = client.get(
+        f"/review/{episode_id}",
+        params={
+            "action": "approve",
+            "expires": valid_expiry,
+            "signature": "0" * 64,
+        },
+    )
+    assert tampered_response.status_code == 403

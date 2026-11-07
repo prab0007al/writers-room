@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block body %}
+<section id="review-action">
+  {% if already_handled %}
+  <h1>Episode already reviewed</h1>
+  <p>This link cannot be used again. Current status: {{ episode.status }}.</p>
+  <p><a href="/episodes/{{ episode.id }}">Open episode review page</a></p>
+  {% else %}
+  <h1>Confirm episode {{ episode.number }} review</h1>
+  <p>Series episode attempt {{ episode.attempt }} is currently awaiting review.</p>
+  {% if action == "approve" %}
+  <p>Approving adds this episode to the series memory for future episodes.</p>
+  <button id="confirm">Confirm approval</button>
+  {% else %}
+  <label for="note">Why are you rejecting this draft? (3–500 characters)</label>
+  <textarea id="note" minlength="3" maxlength="500" required></textarea>
+  <button id="confirm">Reject and regenerate</button>
+  {% endif %}
+  <p id="result" role="status"></p>
+  {% endif %}
+</section>
+{% if not already_handled %}
+<script>
+const REVIEW_ID = {{ episode.id|tojson }};
+const REVIEW_ACTION = {{ action|tojson }};
+const REVIEW_EXPIRES = {{ expires|tojson }};
+const REVIEW_SIGNATURE = {{ signature|tojson }};
+
+document.getElementById("confirm").addEventListener("click", async () => {
+  const result = document.getElementById("result");
+  const body = {};
+  if (REVIEW_ACTION === "reject") {
+    body.note = document.getElementById("note").value.trim();
+    if (body.note.length < 3) {
+      result.textContent = "Please enter a note of at least 3 characters.";
+      return;
+    }
+  }
+  const query = new URLSearchParams({
+    expires: String(REVIEW_EXPIRES),
+    signature: REVIEW_SIGNATURE,
+  });
+  try {
+    const response = await fetch(
+      `/api/review/${encodeURIComponent(REVIEW_ID)}/${REVIEW_ACTION}?${query}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(typeof data.detail === "string" ? data.detail : `HTTP ${response.status}`);
+    }
+    if (data.episode_id) {
+      result.textContent = "Rejected. The new attempt is being generated.";
+      const link = document.createElement("a");
+      link.href = `/episodes/${encodeURIComponent(data.episode_id)}`;
+      link.textContent = " View the new attempt.";
+      result.append(link);
+    } else {
+      result.textContent = "Episode approved. You can close this page.";
+    }
+    document.getElementById("confirm").disabled = true;
+  } catch (error) {
+    result.textContent = error.message;
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

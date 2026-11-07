@@ -103,6 +103,8 @@ All reads are public in this prototype. Every `POST` route requires the `X-Admin
 | `POST` | `/api/episodes/{eid}/approve` | Approve the episode for use as future memory | Admin key |
 | `POST` | `/api/episodes/{eid}/reject` | Reject and queue a new attempt with reviewer feedback | Admin key |
 | `POST` | `/api/episodes/{eid}/retry` | Retry a failed generation | Admin key |
+| `GET` | `/review/{eid}?action=...&expires=...&signature=...` | Open a signed review confirmation page; does not change state | Signed link |
+| `POST` | `/api/review/{eid}/{action}` | Confirm a signed approval or rejection | Signed link |
 | `GET` | `/` | Series creation and listing page | Public |
 | `GET` | `/series/{sid}` | Series and episode page | Public |
 | `GET` | `/episodes/{eid}` | Episode review page | Public |
@@ -117,6 +119,23 @@ All reads are public in this prototype. Every `POST` route requires the `X-Admin
 - `MAX_EPISODES_PER_DAY` is an application-level quota guard, not a distributed/atomic billing limit. Keep the admin key private.
 - LLM call rows are written to `data/runs.jsonl` and MongoDB's `agent_calls` collection. If the MongoDB call-log insert fails, the local row is retained and a warning is emitted; local filesystem logs are not durable on ephemeral hosts.
 - Imported Day 2 series and episodes are marked `legacy` and treated as approved for viewing and as established series memory. Exclude legacy records from Day 5 pipeline-cost comparisons.
+
+## Day 4: Signed Slack review links
+
+When `SLACK_WEBHOOK_URL` is configured, a completed episode is posted to Slack with its script, scorecard, and signed Approve and Reject links. Set these environment variables in `.env` locally and in the deployment platform's secret settings:
+
+```dotenv
+PUBLIC_BASE_URL=https://your-deployed-host
+REVIEW_LINK_SECRET=at-least-32-random-characters
+REVIEW_LINK_TTL_SECONDS=604800
+SLACK_WEBHOOK_URL=your-private-slack-incoming-webhook
+```
+
+Generate `REVIEW_LINK_SECRET` with a cryptographically secure random generator. Keep it separate from `ADMIN_KEY`; do not commit or paste either secret into chat, Sheets, or Apps Script source.
+
+The links are HMAC-signed for a specific episode, action, and expiration time. Opening a link displays a confirmation page and has no side effects; the reviewer must explicitly click the confirmation button. This avoids link-preview bots accidentally approving or rejecting an episode. Approval uses an atomic status transition; reuse after an action is rejected. Rejection requires a 3–500 character note, then queues the next attempt.
+
+Slack delivery is best-effort: a webhook or link-configuration error is logged and does not change the episode's successful `review` status. Without `SLACK_WEBHOOK_URL`, no Slack notification is sent. Configure `PUBLIC_BASE_URL` as the externally reachable HTTPS origin before sending Slack links. For local-only testing, HTTP is allowed only on localhost/loopback.
 
 ### Free-tier deployment notes
 

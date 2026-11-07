@@ -7,12 +7,14 @@ from typing import Any, Literal
 
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from . import store
 from .jobs import generate
+from .review_links import verify as verify_review_link
 
 load_dotenv()
 
@@ -64,6 +66,22 @@ class NewSeries(BaseModel):
 
 class Reject(BaseModel):
     note: str = Field(min_length=3, max_length=500)
+
+
+class ReviewLinkAction(BaseModel):
+    note: str | None = Field(default=None, min_length=3, max_length=500)
+
+
+def _verify_review_signature(
+    eid: str, action: str, expires: int, signature: str
+) -> None:
+    try:
+        verify_review_link(eid, action, expires, signature)
+    except RuntimeError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except ValueError as error:
+        status_code = 410 if str(error) == "Review link expired" else 403
+        raise HTTPException(status_code=status_code, detail=str(error)) from error
 
 
 @app.get("/api/health")
@@ -186,6 +204,72 @@ def retry(eid: str, bg: BackgroundTasks) -> dict[str, str]:
     )
     bg.add_task(generate, episode["series_id"], new_episode["id"])
     return {"episode_id": new_episode["id"]}
+
+
+@app.get("/review/{eid}")
+def review_link_page(
+    request: Request,
+    eid: str,
+    action: Literal["approve", "reject"],
+    expires: int,
+    signature: str,
+):
+    _verify_review_signature(eid, action, expires, signature)
+    episode = _ep(eid)
+    if episode["status"] != "review":
+        return templates.TemplateResponse(
+            request,
+            "review_action.html",
+            {"episode": episode, "action": action, "expires": expires,
+             "signature": signature, "already_handled": True},
+        )
+    return templates.TemplateResponse(
+        request,
+        "review_action.html",
+        {"episode": episode, "action": action, "expires": expires,
+         "signature": signature, "already_handled": False},
+    )
+
+
+@app.post("/api/review/{eid}/{action}")
+def signed_review_action(
+    eid: str,
+    action: Literal["approve", "reject"],
+    expires: int,
+    signature: str,
+    body: ReviewLinkAction,
+    bg: BackgroundTasks,
+):
+    _verify_review_signature(eid, action, expires, signature)
+    episode = _ep(eid)
+    if action == "approve":
+        if not store.transition(eid, "review", "approved"):
+            raise HTTPException(
+                status_code=409, detail="Episode is not awaiting review"
+            )
+        return {"status": "approved"}
+
+    if body.note is None:
+        raise HTTPException(
+            status_code=422, detail="A reviewer note is required to reject"
+        )
+    _cap()
+    if not store.transition(
+        eid, "review", "rejected", reviewer_note=body.note
+    ):
+        raise HTTPException(
+            status_code=409, detail="Episode is not awaiting review"
+        )
+    new_episode = store.create_episode(
+        episode["series_id"],
+        episode["number"],
+        episode["attempt"] + 1,
+        body.note,
+    )
+    bg.add_task(generate, episode["series_id"], new_episode["id"])
+    return JSONResponse(
+        status_code=202, content={"episode_id": new_episode["id"]}
+    )
 
 
 @app.get("/")
