@@ -230,10 +230,20 @@ function headerColumns_(sheet) {
     .getValues()[0]
     .map((value) => String(value).trim().toLowerCase());
   const columns = {};
+  const aliases = {
+    script: ["script", "final_script"],
+    review_url: ["review_url", "review_link"],
+  };
   SETTINGS.headers.forEach((name) => {
-    columns[name] = headers.indexOf(name) + 1;
+    const acceptedNames = aliases[name] || [name];
+    columns[name] =
+      acceptedNames
+        .map((alias) => headers.indexOf(alias) + 1)
+        .find((column) => column > 0) || 0;
     if (!columns[name]) {
-      throw new Error('Missing column header "' + name + '".');
+      throw new Error(
+        'Missing column header "' + acceptedNames.join('" or "') + '".',
+      );
     }
   });
   return columns;

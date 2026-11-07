@@ -139,13 +139,13 @@ Slack delivery is best-effort: a webhook or link-configuration error is logged a
 
 ### Google Sheets and Apps Script
 
-The starter integration is in `scripts/apps_script.gs`. The sheet tab must be named `Episodes` and row 1 must contain these exact headers:
+The starter integration is in `scripts/apps_script.gs`. The sheet tab must be named `Episodes` and row 1 must contain these headers:
 
 ```text
 synopsis | language | status | series_id | episode_id | script | review_url | error
 ```
 
-In the bound Apps Script editor, paste the contents of `scripts/apps_script.gs` into `Code.gs` and save.
+The last two output headers also accept `final_script` instead of `script`, and `review_link` instead of `review_url`. In the bound Apps Script editor, paste the contents of `scripts/apps_script.gs` into `Code.gs` and save.
 
 Run `configure()` from the Apps Script editor and enter the Render HTTPS origin and rotated admin key when prompted. The values are saved in the executing user's Apps Script User Properties, not in the sheet or source. Then run `setup()` and authorize the spreadsheet, external-request, and trigger permissions. It installs:
 
