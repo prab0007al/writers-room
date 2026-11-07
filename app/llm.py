@@ -1,4 +1,5 @@
 import json
+import sys
 import time
 from pathlib import Path
 from typing import TypeVar
@@ -58,6 +59,16 @@ def _json_slice(text: str) -> str:
 def _log(row: dict[str, object]) -> None:
     with LOG.open("a", encoding="utf-8") as log_file:
         log_file.write(json.dumps(row) + "\n")
+    try:
+        from . import store
+
+        store.log_call(row)
+    except Exception as error:
+        print(
+            f"[call-log] MongoDB logging failed ({type(error).__name__}); "
+            "the JSONL log was written.",
+            file=sys.stderr,
+        )
 
 
 def _failure_row(

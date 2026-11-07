@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block body %}
+<div id="root">Loading episode…</div>
+<script>
+const EID = {{ eid|tojson }};
+
+async function load() {
+  const root = document.getElementById("root");
+  try {
+    const episode = await api(`/api/episodes/${encodeURIComponent(EID)}`);
+    render(episode);
+    if (episode.status === "queued" || episode.status === "running") {
+      setTimeout(load, 3000);
+    }
+  } catch (error) {
+    root.replaceChildren(h("p", { class: "err" }, error.message));
+  }
+}
+
+async function act(kind, body) {
+  try {
+    const result = await api(
+      `/api/episodes/${encodeURIComponent(EID)}/${kind}`,
+      "POST",
+      body,
+    );
+    if (result.episode_id) {
+      location.href = `/episodes/${encodeURIComponent(result.episode_id)}`;
+    } else {
+      await load();
+    }
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+function render(episode) {
+  const root = document.getElementById("root");
+  const pending = ["queued", "running"].includes(episode.status);
+  root.replaceChildren(
+    h(
+      "p",
+      {},
+      h(
+        "a",
+        { href: `/series/${encodeURIComponent(episode.series_id)}` },
+        episode.series_title || "Series",
+      ),
+      ` · episode ${episode.number} · attempt ${episode.attempt}`,
+    ),
+    h(
+      "h2",
+      {},
+      `Status: ${episode.status}`,
+      pending ? ` — ${episode.stage || "working"}…` : "",
+    ),
+  );
+  if (episode.note) {
+    root.append(h("p", {}, "Reviewer note for this attempt: ", episode.note));
+  }
+  if (episode.error) {
+    root.append(
+      h("p", { class: "err" }, episode.error),
+      h("button", { onclick: () => act("retry") }, "Retry"),
+    );
+  }
+  if (!Array.isArray(episode.rounds) || episode.rounds.length === 0) return;
+
+  const finalRound = episode.rounds.find(
+    (round) => round.round === episode.final_round,
+  ) || episode.rounds[episode.rounds.length - 1];
+  if (!finalRound) return;
+
+  root.append(
+    h(
+      "h3",
+      {},
+      `Script (draft ${finalRound.round + 1}, ${finalRound.words} words)`,
+    ),
+    h("pre", {}, episode.final_script || finalRound.draft || ""),
+  );
+
+  const scoreKeys = [
+    "hook_first_10s",
+    "cliffhanger",
+    "pacing",
+    "dialogue_naturalness",
+    "emotional_beat",
+  ];
+  const columns = [
+    "draft",
+    "words",
+    ...scoreKeys,
+    "major issues",
+    "quotes real",
+  ];
+  const rows = episode.rounds.map((round) => {
+    const hook = round.hook || {};
+    const issues = (round.continuity || {}).issues || [];
+    const values = [
+      `${round.round + 1}${round.round === episode.final_round ? " ✓" : ""}`,
+      round.words ?? "",
+      ...scoreKeys.map((key) => hook[key]?.score ?? "—"),
+      issues.filter((issue) => issue.severity === "major").length,
+      `${Math.round((round.quotes_grounded ?? 0) * 100)}%`,
+    ];
+    return h("tr", {}, values.map((value) => h("td", {}, value)));
+  });
+  root.append(
+    h("h3", {}, "Review scorecard"),
+    h(
+      "table",
+      {},
+      h("thead", {}, h("tr", {}, columns.map((column) => h("th", {}, column)))),
+      h("tbody", {}, rows),
+    ),
+  );
+
+  const finalIssues = (finalRound.continuity || {}).issues || [];
+  root.append(
+    h("h3", {}, "Continuity issues (selected draft)"),
+    finalIssues.length
+      ? h(
+          "ul",
+          {},
+          finalIssues.map((issue) =>
+            h(
+              "li",
+              {},
+              `${issue.severity}: "${issue.evidence}" conflicts with ${issue.conflicts_with}`,
+            ),
+          ),
+        )
+      : h("p", {}, "None."),
+    h("h3", {}, "Draft history"),
+      ...episode.rounds.map((round) =>
+      h(
+        "details",
+        {},
+        h(
+          "summary",
+          {},
+          `Draft ${round.round + 1} (${round.words} words)`,
+        ),
+        h("pre", {}, round.draft || ""),
+      ),
+    ),
+    h("h3", {}, "Beat sheet"),
+    h("pre", {}, JSON.stringify(episode.beats || {}, null, 2)),
+  );
+
+  if (episode.status === "review") {
+    root.append(
+      h(
+        "p",
+        {},
+        h("button", { onclick: () => act("approve") }, "Approve"),
+        " ",
+        h(
+          "button",
+          {
+            onclick: () => {
+              const note = prompt("What should change?");
+              if (note !== null && note.trim()) {
+                act("reject", { note: note.trim() });
+              }
+            },
+          },
+          "Reject & regenerate",
+        ),
+      ),
+    );
+  }
+}
+
+load();
+</script>
+{% endblock %}

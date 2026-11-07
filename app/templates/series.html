@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block body %}
+<div id="root">Loading series…</div>
+<script>
+const SID = {{ sid|tojson }};
+
+async function loadSeries() {
+  const root = document.getElementById("root");
+  try {
+    const series = await api(`/api/series/${encodeURIComponent(SID)}`);
+    renderSeries(series);
+  } catch (error) {
+    root.replaceChildren(h("p", { class: "err" }, error.message));
+  }
+}
+
+async function generateNext() {
+  const message = document.getElementById("series-message");
+  message.textContent = "";
+  try {
+    const result = await api(
+      `/api/series/${encodeURIComponent(SID)}/episodes`,
+      "POST",
+    );
+    location.href = `/episodes/${encodeURIComponent(result.episode_id)}`;
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
+
+function renderSeries(series) {
+  const root = document.getElementById("root");
+  root.replaceChildren(
+    h("h1", {}, (series.bible && series.bible.title) || "Untitled series"),
+    h("p", {}, series.synopsis),
+  );
+  if (series.bible) {
+    const bible = series.bible;
+    root.append(
+      h("h2", {}, "Series bible"),
+      h("p", {}, bible.premise || ""),
+      h("p", {}, `Tone: ${bible.tone || ""}`),
+      h("h3", {}, "Characters"),
+      h(
+        "ul",
+        {},
+        (bible.characters || []).map((character) =>
+          h(
+            "li",
+            {},
+            `${character.name}: ${character.role}. Voice: ${character.voice}. Goal: ${character.goal}`,
+          ),
+        ),
+      ),
+      h("h3", {}, "Season arc"),
+      h("p", {}, bible.season_arc || ""),
+    );
+  } else {
+    root.append(h("p", { class: "muted" }, "The series bible is being written."));
+  }
+
+  root.append(
+    h("h2", {}, "Episodes"),
+    series.episodes.length
+      ? h(
+          "ul",
+          {},
+          series.episodes.map((episode) =>
+            h(
+              "li",
+              {},
+              h(
+                "a",
+                { href: `/episodes/${encodeURIComponent(episode.id)}` },
+                `Episode ${episode.number}, attempt ${episode.attempt}`,
+              ),
+              ` · ${episode.status}`,
+            ),
+          ),
+        )
+      : h("p", {}, "No episodes yet."),
+    h(
+      "p",
+      {},
+      h("button", { onclick: generateNext }, "Generate next episode"),
+    ),
+    h("p", { id: "series-message", class: "err", role: "alert" }),
+  );
+}
+
+loadSeries();
+</script>
+{% endblock %}

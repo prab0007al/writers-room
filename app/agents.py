@@ -35,6 +35,14 @@ def _configured_model(variable: str) -> str:
     return model
 
 
+def _note(note: str) -> str:
+    return (
+        f"\n\nReviewer feedback on the previous attempt (address it directly): {note}"
+        if note
+        else ""
+    )
+
+
 def _fmt_memory(memory: list[EpisodeMemory]) -> str:
     if not memory:
         return "None (this is episode 1)."
@@ -63,10 +71,12 @@ def showrunner_beats(
     memory: list[EpisodeMemory],
     ep_no: int,
     run_id: str,
+    note: str = "",
 ) -> EpisodeBeats:
     user = (
         f"Series bible:\n{bible.model_dump_json(indent=2)}\n\n"
         f"Previous episodes:\n{_fmt_memory(memory)}\n\nEpisode number: {ep_no}"
+        + _note(note)
     )
     return call_llm(
         "showrunner_beats",
@@ -87,11 +97,13 @@ def writer(
     draft: Script | None = None,
     fixes: list[str] | None = None,
     issues: list[ContinuityIssue] | None = None,
+    note: str = "",
 ) -> Script:
     user = (
         f"Language: {language}\n\nSeries bible:\n{bible.model_dump_json(indent=2)}\n\n"
         f"Previous episodes:\n{_fmt_memory(memory)}\n\n"
         f"Beat sheet:\n{beats.model_dump_json(indent=2)}"
+        + _note(note)
     )
     agent = "writer"
     if draft is not None:

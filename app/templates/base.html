@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Writers' Room</title>
+  <script src="/static/app.js"></script>
+  <style>
+    body{font:16px/1.5 system-ui;max-width:860px;margin:0 auto;padding:16px}
+    textarea{box-sizing:border-box;width:100%;min-height:140px}
+    pre{white-space:pre-wrap;background:#f4f4f4;padding:12px;border-radius:6px;color:#111;overflow-wrap:anywhere}
+    table{border-collapse:collapse;display:block;overflow-x:auto}
+    td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}
+    form,section{margin:20px 0}
+    label{display:block;margin:10px 0 4px}
+    .err{color:#b00020}
+    .muted{color:#555}
+    button{margin:4px 4px 4px 0;padding:6px 12px}
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/">AI Writers' Room</a> ·
+    <a href="#" id="set-key">set admin key</a> ·
+    <a href="/docs">API docs</a>
+  </header>
+  <main>{% block body %}{% endblock %}</main>
+  <script>
+    document.getElementById("set-key").addEventListener("click", (event) => {
+      event.preventDefault();
+      setKey();
+    });
+  </script>
+</body>
+</html>

@@ -6,22 +6,16 @@ A prompt-driven writers' room for generating short, cliffhanger-led vertical dra
 
 ```mermaid
 flowchart TD
-    A[Synopsis and language] --> B[Baseline generator]
-    A --> I[Showrunner: series bible]
-    I --> J[Showrunner: episode beats]
-    J --> K[Writer]
-    K --> L[Hook Doctor and Continuity Checker]
-    L -->|Revise, up to 2 times| K
-    L --> M[Summarizer]
-    M --> N[Series JSON storage]
-    B --> C[LiteLLM wrapper]
-    C --> D[Configured model provider]
-    D --> C
-    C --> E{Pydantic validation}
-    E -->|Valid script| F[CLI output]
-    E -->|Invalid response| G[Retry with validation feedback]
-    G --> C
-    C --> H[Attempt log: data/runs.jsonl]
+    A[Browser or CLI] --> B[FastAPI API]
+    B --> C[Serialized background job]
+    C --> D[Showrunner, Writer, reviewers]
+    D --> E[LiteLLM and configured provider]
+    E --> D
+    D --> F[MongoDB: series, episodes, review state]
+    D --> G[MongoDB call log and local JSONL log]
+    F --> B
+    B --> A
+    H[CLI baseline] --> E
 ```
 
 ## Quick start
@@ -65,3 +59,79 @@ length range; critic scores remain evaluation metrics rather than pass criteria.
 The critic uses `MODEL_CRITIC`; it can initially use the same provider/model as `MODEL_WRITER`.
 
 ## Results
+
+## Day 3: API, MongoDB, and review UI
+
+The web app uses FastAPI to serve the JSON API and browser pages. MongoDB Atlas stores series, episodes, review attempts, and LLM call logs. The original JSON-file store remains available to the CLI as `app/filestore.py`; the web API uses `app/store.py`.
+
+### Run locally
+
+Install the pinned dependencies and configure these values in a local, untracked `.env` file:
+
+```dotenv
+GEMINI_API_KEY=your-provider-key
+MODEL_WRITER=gemini/your-model
+MODEL_CRITIC=gemini/your-model
+MONGODB_URI=your-atlas-connection-uri
+MONGODB_DB=writers_room
+ADMIN_KEY=generate-a-long-random-secret
+MAX_EPISODES_PER_DAY=10
+```
+
+Never commit or share `.env`. Start the service with one worker:
+
+```powershell
+python -m pip install -r requirements.txt
+python -m scripts.import_json
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Use **set admin key** before creating, approving, rejecting, or retrying episodes. The API key is stored in the browser's session storage. The OpenAPI interface is available at `/docs`.
+
+### API routes
+
+All reads are public in this prototype. Every `POST` route requires the `X-Admin-Key` header. The daily generation cap applies to episode creation, rejection/regeneration, and retries.
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| `GET` | `/api/health` | Health check | Public |
+| `GET` | `/api/series` | List series | Public |
+| `GET` | `/api/series/{sid}` | Series bible and episode list | Public |
+| `GET` | `/api/episodes/{eid}` | Episode status, script, scorecard, and draft history | Public |
+| `POST` | `/api/series` | Create series and queue episode 1 | Admin key |
+| `POST` | `/api/series/{sid}/episodes` | Queue the next episode after approval | Admin key |
+| `POST` | `/api/episodes/{eid}/approve` | Approve the episode for use as future memory | Admin key |
+| `POST` | `/api/episodes/{eid}/reject` | Reject and queue a new attempt with reviewer feedback | Admin key |
+| `POST` | `/api/episodes/{eid}/retry` | Retry a failed generation | Admin key |
+| `GET` | `/` | Series creation and listing page | Public |
+| `GET` | `/series/{sid}` | Series and episode page | Public |
+| `GET` | `/episodes/{eid}` | Episode review page | Public |
+
+### Generation and review decisions
+
+- The synchronous PyMongo operations and pipeline run in normal FastAPI `def` handlers/background tasks, not `async def` handlers.
+- A process-wide lock serializes generation because the provider throttle is not thread-safe. Run one Uvicorn worker; multiple processes would each have a separate lock.
+- FastAPI background tasks are in-process, not a durable queue. At startup, queued or running episodes are marked failed so they can be retried after a restart. A restart can interrupt an active generation.
+- Only approved episodes are included in continuity memory for later episodes. Approval uses an atomic MongoDB status transition, preventing duplicate approval.
+- Rejecting an episode preserves its number and creates the next attempt with the reviewer's note. Failed attempts can be retried.
+- `MAX_EPISODES_PER_DAY` is an application-level quota guard, not a distributed/atomic billing limit. Keep the admin key private.
+- LLM call rows are written to `data/runs.jsonl` and MongoDB's `agent_calls` collection. If the MongoDB call-log insert fails, the local row is retained and a warning is emitted; local filesystem logs are not durable on ephemeral hosts.
+- Imported Day 2 series and episodes are marked `legacy` and treated as approved for viewing and as established series memory. Exclude legacy records from Day 5 pipeline-cost comparisons.
+
+### Free-tier deployment notes
+
+- Atlas Free clusters are intended for learning and small-scale use. Current Atlas documentation says cluster storage is not configurable, only one Free cluster is allowed per project by default, and Free clusters do not support private endpoints. Confirm current account and cluster limits in Atlas before relying on them.
+- Render Free web services spin down after 15 minutes without inbound traffic and can take about a minute to start again. Their filesystem is ephemeral; restarts, redeploys, and spin-down discard local changes. Keep application data in MongoDB, not local files.
+- Render documents 750 Free instance hours per workspace per calendar month; free instances have usage and feature limits and are not intended for production.
+
+References: [Atlas Free cluster limitations](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) · [Render free services](https://render.com/docs/free)
+
+### Day 3 verification
+
+Run the offline suite with:
+
+```powershell
+python -m pytest -q
+```
+
+The tests use `mongomock` and fake generation calls; they do not require Atlas or make live LLM requests.

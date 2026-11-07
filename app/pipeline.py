@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any, Callable, cast
 
 from .agents import (
     EpisodeMemory,
@@ -36,7 +36,14 @@ def _passes(rank: tuple[int, int, int]) -> bool:
     return rank[0] == 0 and rank[1] == 0
 
 
-def run_episode(series: dict[str, Any], ep_no: int, run_id: str) -> dict[str, Any]:
+def run_episode(
+    series: dict[str, Any],
+    ep_no: int,
+    run_id: str,
+    note: str = "",
+    progress: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    say = progress or (lambda stage: None)
     bible = SeriesBible.model_validate(series["bible"])
     memory: list[EpisodeMemory] = [
         {
@@ -49,12 +56,15 @@ def run_episode(series: dict[str, Any], ep_no: int, run_id: str) -> dict[str, An
     ]
     language = cast(str, series["language"])
 
-    beats = showrunner_beats(bible, memory, ep_no, run_id)
-    draft = writer(bible, beats, memory, language, run_id)
+    say("planning the episode")
+    beats = showrunner_beats(bible, memory, ep_no, run_id, note=note)
+    say("writing the first draft")
+    draft = writer(bible, beats, memory, language, run_id, note=note)
 
     rounds: list[dict[str, Any]] = []
     best: tuple[tuple[int, int, int], Script, int] | None = None
     for revision in range(MAX_REVISIONS + 1):
+        say(f"reviewing draft {revision + 1}")
         hook = hook_doctor(draft, run_id)
         report = continuity(draft, bible, memory, run_id)
         words = len(draft.text.split())
@@ -86,6 +96,7 @@ def run_episode(series: dict[str, Any], ep_no: int, run_id: str) -> dict[str, An
                 f"LENGTH: the draft is {words} words; it needs at least 350. "
                 "Expand the middle scenes."
             )
+        say("revising the draft")
         draft = writer(
             bible,
             beats,
@@ -95,12 +106,14 @@ def run_episode(series: dict[str, Any], ep_no: int, run_id: str) -> dict[str, An
             draft=draft,
             fixes=fixes,
             issues=report.issues,
+            note=note,
         )
 
     if best is None:
         raise RuntimeError("Episode generation ended without a reviewed draft")
 
     rank, final_draft, final_round = best
+    say("summarizing for series memory")
     summary = summarize(final_draft, run_id)
     return {
         "number": ep_no,

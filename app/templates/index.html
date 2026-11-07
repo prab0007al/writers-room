@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>AI Writers' Room</h1>
+<p>Create a series from a synopsis, then review and approve each generated episode.</p>
+
+<form id="new-series">
+  <label for="synopsis">Synopsis (20–800 characters)</label>
+  <textarea id="synopsis" name="synopsis" minlength="20" maxlength="800" required></textarea>
+  <label for="language">Language</label>
+  <select id="language" name="language">
+    <option value="hinglish">Hinglish</option>
+    <option value="hindi">Hindi</option>
+    <option value="english">English</option>
+  </select>
+  <p><button type="submit">Create series & generate episode 1</button></p>
+  <p id="create-error" class="err" role="alert"></p>
+</form>
+
+<section>
+  <h2>Series</h2>
+  <div id="series-list">Loading series…</div>
+</section>
+
+<script>
+document.getElementById("new-series").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const error = document.getElementById("create-error");
+  error.textContent = "";
+  const synopsis = document.getElementById("synopsis").value.trim();
+  const language = document.getElementById("language").value;
+  try {
+    const result = await api("/api/series", "POST", { synopsis, language });
+    location.href = `/episodes/${encodeURIComponent(result.episode_id)}`;
+  } catch (problem) {
+    error.textContent = problem.message;
+  }
+});
+
+async function loadSeries() {
+  const root = document.getElementById("series-list");
+  try {
+    const series = await api("/api/series");
+    if (!series.length) {
+      root.replaceChildren(h("p", { class: "muted" }, "No series yet."));
+      return;
+    }
+    root.replaceChildren(
+      h(
+        "ul",
+        {},
+        series.map((item) =>
+          h(
+            "li",
+            {},
+            h(
+              "a",
+              { href: `/series/${encodeURIComponent(item.id)}` },
+              (item.bible && item.bible.title) || item.synopsis,
+            ),
+            ` · ${item.language}`,
+          ),
+        ),
+      ),
+    );
+  } catch (error) {
+    root.replaceChildren(h("p", { class: "err" }, error.message));
+  }
+}
+
+loadSeries();
+</script>
+{% endblock %}
