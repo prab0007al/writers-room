@@ -137,6 +137,23 @@ The links are HMAC-signed for a specific episode, action, and expiration time. O
 
 Slack delivery is best-effort: a webhook or link-configuration error is logged and does not change the episode's successful `review` status. Without `SLACK_WEBHOOK_URL`, no Slack notification is sent. Configure `PUBLIC_BASE_URL` as the externally reachable HTTPS origin before sending Slack links. For local-only testing, HTTP is allowed only on localhost/loopback.
 
+### Google Sheets and Apps Script
+
+The starter integration is in `scripts/apps_script.gs`. The sheet tab must be named `Episodes` and row 1 must contain these exact headers:
+
+```text
+synopsis | language | status | series_id | episode_id | script | review_url | error
+```
+
+In the bound Apps Script editor, paste the contents of `scripts/apps_script.gs` into `Code.gs` and save.
+
+Run `configure()` from the Apps Script editor and enter the Render HTTPS origin and rotated admin key when prompted. The values are saved in the executing user's Apps Script User Properties, not in the sheet or source. Then run `setup()` and authorize the spreadsheet, external-request, and trigger permissions. It installs:
+
+- an edit trigger that submits a row when its synopsis cell is edited and its status is blank;
+- a one-minute timer that polls active episode rows, writes scripts/statuses back, and advances the row to a newly generated attempt after rejection or retry.
+
+Set language to `hinglish`, `hindi`, or `english`; a blank language defaults to `hinglish`. Synopsis must be 20–800 characters. Clear a row's status and edit its synopsis cell again to resubmit after correcting an input/API error. The signed Slack links themselves do not require the Apps Script-held admin key.
+
 ### Free-tier deployment notes
 
 - Atlas Free clusters are intended for learning and small-scale use. Current Atlas documentation says cluster storage is not configurable, only one Free cluster is allowed per project by default, and Free clusters do not support private endpoints. Confirm current account and cluster limits in Atlas before relying on them.
