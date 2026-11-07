@@ -179,3 +179,39 @@ def test_slack_notification_contains_signed_review_links(monkeypatch):
             int(query["expires"][0]),
             query["signature"][0],
         )
+
+
+def test_slack_webhook_failure_does_not_fail_episode(mongo, monkeypatch, caplog):
+    monkeypatch.setenv("SLACK_WEBHOOK_URL", "https://hooks.slack.invalid/test")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://writers-room.example")
+    monkeypatch.setenv("REVIEW_LINK_SECRET", "test-review-secret-with-32-characters")
+    monkeypatch.setattr(
+        notifications,
+        "urlopen",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("offline")),
+    )
+    series = store.create_series("A test synopsis for a serialized drama.", "english")
+    store.save_bible(series["id"], {"title": "Test series"})
+    episode = store.create_episode(series["id"], 1)
+
+    monkeypatch.setattr(
+        jobs,
+        "run_episode",
+        lambda *_args, **_kwargs: {
+            "number": 1,
+            "run_id": episode["id"],
+            "beats": {"cliffhanger": "A door opens."},
+            "final_script": "A generated script.",
+            "final_round": 0,
+            "rounds": [],
+            "passed": True,
+            "summary": {"summary": "A door opens.", "facts": []},
+        },
+    )
+
+    jobs.generate(series["id"], episode["id"])
+
+    result = store.get_episode(episode["id"])
+    assert result is not None
+    assert result["status"] == "review"
+    assert "Slack review notification failed" in caplog.text

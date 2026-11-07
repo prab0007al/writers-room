@@ -80,8 +80,7 @@ def _verify_review_signature(
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except ValueError as error:
-        status_code = 410 if str(error) == "Review link expired" else 403
-        raise HTTPException(status_code=status_code, detail=str(error)) from error
+        raise HTTPException(status_code=401, detail=str(error)) from error
 
 
 @app.get("/api/health")

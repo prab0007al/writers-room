@@ -87,8 +87,8 @@ function handleQueueEdit(event) {
   }
   const columns = headerColumns_(sheet);
   if (event.range.getColumn() > columns.synopsis) return;
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(10000);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
   try {
     const firstRow = event.range.getRow();
     for (let offset = 0; offset < event.range.getNumRows(); offset += 1) {
@@ -144,8 +144,8 @@ function syncQueuedRows() {
     SETTINGS.sheetName,
   );
   if (!sheet || sheet.getLastRow() < 2) return;
-  const lock = LockService.getDocumentLock();
-  lock.waitLock(10000);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
   try {
     syncQueuedRowsLocked_(sheet);
   } finally {

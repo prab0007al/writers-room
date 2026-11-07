@@ -286,7 +286,7 @@ def test_signed_review_links_reject_expired_and_tampered_signatures(client):
             "signature": expired_signature,
         },
     )
-    assert expired_response.status_code == 410
+    assert expired_response.status_code == 401
 
     valid_expiry = int(time.time()) + 600
     tampered_response = client.get(
@@ -297,4 +297,23 @@ def test_signed_review_links_reject_expired_and_tampered_signatures(client):
             "signature": "0" * 64,
         },
     )
-    assert tampered_response.status_code == 403
+    assert tampered_response.status_code == 401
+
+
+def test_signed_token_cannot_be_reused_for_another_episode_or_admin_route(client):
+    first_ids = create_series(client)
+    second_ids = create_series(client)
+    expires = int(time.time()) + 600
+    signature = sign_review(first_ids["episode_id"], "approve", expires)
+
+    wrong_episode = client.post(
+        f"/api/review/{second_ids['episode_id']}/approve",
+        params={"expires": expires, "signature": signature},
+        json={},
+    )
+    assert wrong_episode.status_code == 401
+    admin_route = client.post(
+        f"/api/episodes/{first_ids['episode_id']}/approve",
+        headers={"X-Review-Token": signature},
+    )
+    assert admin_route.status_code == 401

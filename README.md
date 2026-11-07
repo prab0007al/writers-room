@@ -135,6 +135,8 @@ Generate `REVIEW_LINK_SECRET` with a cryptographically secure random generator. 
 
 The links are HMAC-signed for a specific episode, action, and expiration time. Opening a link displays a confirmation page and has no side effects; the reviewer must explicitly click the confirmation button. This avoids link-preview bots accidentally approving or rejecting an episode. Approval uses an atomic status transition; reuse after an action is rejected. Rejection requires a 3–500 character note, then queues the next attempt.
 
+Invalid, expired, or cross-episode/action signatures return `401`. A signed review signature is not accepted as `X-Admin-Key` and cannot authorize series creation or next-episode API routes.
+
 Slack delivery is best-effort: a webhook or link-configuration error is logged and does not change the episode's successful `review` status. Without `SLACK_WEBHOOK_URL`, no Slack notification is sent. Configure `PUBLIC_BASE_URL` as the externally reachable HTTPS origin before sending Slack links. For local-only testing, HTTP is allowed only on localhost/loopback.
 
 ### Google Sheets and Apps Script
@@ -147,7 +149,7 @@ synopsis | language | status | series_id | episode_id | script | review_url | er
 
 The last two output headers also accept `final_script` instead of `script`, and `review_link` instead of `review_url`. In the bound Apps Script editor, paste the contents of `scripts/apps_script.gs` into `Code.gs` and save.
 
-Run `configure()` from the Apps Script editor and enter the Render HTTPS origin and rotated admin key when prompted. The values are saved in the executing user's Apps Script User Properties, not in the sheet or source. Then run `setup()` and authorize the spreadsheet, external-request, and trigger permissions. It installs:
+Run `configure()` from the Apps Script editor and enter the Render HTTPS origin and rotated admin key when prompted. The values are saved in the executing user's Apps Script User Properties, not in the sheet or source. Then run `setup()` and authorize the spreadsheet, external-request, and trigger permissions. Both the edit and timer handlers use a non-blocking script-wide lock, and the row is marked `submitting` before the API request to reduce duplicate submissions. It installs:
 
 - an edit trigger that submits a row when its synopsis cell is edited and its status is blank;
 - a one-minute timer that polls active episode rows, writes scripts/statuses back, and advances the row to a newly generated attempt after rejection or retry.
